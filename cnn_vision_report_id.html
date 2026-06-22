@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arsitektur Computer Vision — Deteksi, Segmentasi & Rekonstruksi</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --ink: #14181D;
+  --ink-soft: #1E242B;
+  --paper: #F4F6F8;
+  --paper-dim: #E7EBEF;
+  --line: #D6DCE3;
+  --line-dark: #2C333C;
+  --slate: #5B6675;
+  --slate-dark: #8A94A3;
+  --orange: #FF5A1F;
+  --orange-soft: #FFE7DC;
+  --mint: #3DDC97;
+  --mint-soft: #DEFBEE;
+  --blue: #4F8EF7;
+  --blue-soft: #E3EDFD;
+  --white: #ffffff;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.65;
+  font-weight: 400;
+}
+
+.mono { font-family: 'JetBrains Mono', monospace; }
+
+/* ===== NAV ===== */
+nav {
+  position: sticky; top: 0; z-index: 200;
+  background: rgba(20,24,29,0.92);
+  backdrop-filter: blur(10px);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 2.5rem; height: 56px;
+  border-bottom: 1px solid var(--line-dark);
+}
+.nav-mark { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.nav-kernel { display: flex; gap: 2px; }
+.nav-kernel span { width: 4px; height: 16px; background: var(--orange); border-radius: 1px; }
+.nav-kernel span:nth-child(2) { background: var(--mint); }
+.nav-kernel span:nth-child(3) { background: var(--blue); }
+.nav-title { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 13px; color: var(--paper); letter-spacing: 0.01em; white-space: nowrap; }
+.nav-links { display: flex; gap: 2px; list-style: none; }
+.nav-links a {
+  text-decoration: none; color: var(--slate-dark); font-size: 12.5px; font-weight: 500;
+  padding: 6px 13px; border-radius: 5px; transition: background 0.14s, color 0.14s;
+}
+.nav-links a:hover { background: rgba(255,255,255,0.06); color: var(--paper); }
+@media (max-width: 680px) { .nav-links { display: none; } }
+
+/* ===== HERO ===== */
+.hero {
+  background: var(--ink);
+  padding: 80px 2.5rem 64px;
+  position: relative;
+  overflow: hidden;
+}
+.kernel-field {
+  position: absolute; inset: 0; opacity: 0.5;
+  background-image: repeating-linear-gradient(90deg, rgba(255,90,31,0.06) 0px, rgba(255,90,31,0.06) 2px, transparent 2px, transparent 48px);
+  pointer-events: none;
+}
+.hero-inner { max-width: 900px; margin: 0 auto; position: relative; z-index: 1; }
+.hero-eyebrow {
+  font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 500;
+  color: var(--orange); text-transform: uppercase; letter-spacing: 0.1em;
+  margin-bottom: 18px; display: flex; align-items: center; gap: 10px;
+}
+.hero-eyebrow::before { content: ''; width: 26px; height: 1px; background: var(--orange); display: inline-block; }
+.hero h1 {
+  font-family: 'Archivo', sans-serif; font-weight: 800;
+  font-size: clamp(32px, 5.4vw, 58px); color: var(--paper);
+  line-height: 1.08; letter-spacing: -0.01em; margin-bottom: 20px;
+  max-width: 760px;
+}
+.hero h1 .accent { color: var(--orange); }
+.hero-sub {
+  font-size: 15.5px; color: var(--slate-dark); max-width: 540px;
+  font-weight: 300; margin-bottom: 40px;
+}
+
+/* PIPELINE — signature element */
+.pipeline {
+  display: flex; align-items: center; gap: 0; flex-wrap: wrap;
+  margin-top: 8px;
+}
+.pipe-node {
+  display: flex; align-items: center; justify-content: center;
+  padding: 12px 20px; background: var(--ink-soft); border: 1px solid var(--line-dark);
+  border-radius: 8px; min-width: 92px;
+}
+.pipe-node .label { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--slate-dark); text-transform: uppercase; letter-spacing: 0.06em; }
+.pipe-arrow { color: var(--orange); font-size: 18px; padding: 0 10px; flex-shrink: 0; }
+@media (max-width: 640px) { .pipeline { gap: 10px; } .pipe-arrow { display: none; } .pipe-node { flex-direction: row; min-width: unset; } }
+
+/* ===== STAT BAND ===== */
+.stat-band {
+  background: var(--ink-soft);
+  border-top: 1px solid var(--line-dark);
+  border-bottom: 1px solid var(--line-dark);
+  padding: 28px 2.5rem;
+}
+.stat-row {
+  max-width: 900px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 24px;
+}
+.stat {
+  border-left: 2px solid var(--orange); padding-left: 14px;
+}
+.stat-num { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 26px; color: var(--paper); }
+.stat-label { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--slate-dark); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 3px; }
+
+/* ===== MAIN ===== */
+main { max-width: 900px; margin: 0 auto; padding: 0 2.5rem; }
+section { padding: 64px 0; border-bottom: 1px solid var(--line); }
+section:last-of-type { border-bottom: none; }
+
+.sec-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; flex-wrap: wrap; }
+.sec-num { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--orange); font-weight: 500; }
+.sec-title { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 24px; color: var(--ink); }
+.sec-desc { font-size: 14px; color: var(--slate); max-width: 620px; margin-bottom: 32px; font-weight: 300; }
+
+/* ===== INTRO / OVERVIEW ===== */
+.overview-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+@media (max-width: 680px) { .overview-grid { grid-template-columns: 1fr; } }
+.overview-text { font-size: 14.5px; color: var(--ink); line-height: 1.75; }
+.overview-text p { margin-bottom: 14px; }
+.overview-text strong { color: var(--orange); font-weight: 600; }
+.concept-card {
+  background: var(--white); border: 1px solid var(--line); border-radius: 10px;
+  padding: 1.5rem;
+}
+.concept-card-title {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500;
+  color: var(--slate); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 14px;
+}
+.concept-item { display: flex; gap: 10px; margin-bottom: 12px; align-items: flex-start; }
+.concept-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); margin-top: 7px; flex-shrink: 0; }
+.concept-item-text { font-size: 13px; color: var(--ink); }
+.concept-item-text b { font-weight: 600; }
+
+/* ===== TASK BLOCKS ===== */
+.task-block { margin-bottom: 48px; }
+.task-block:last-child { margin-bottom: 0; }
+.task-head {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 16px;
+}
+.task-chip {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500;
+  padding: 4px 11px; border-radius: 20px; white-space: nowrap;
+}
+.chip-orange { background: var(--orange-soft); color: #B23E11; }
+.chip-mint { background: var(--mint-soft); color: #0E8C5B; }
+.chip-blue { background: var(--blue-soft); color: #2A5FC4; }
+.task-name { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 17px; color: var(--ink); }
+.task-dataset { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--slate); margin-left: auto; }
+
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+@media (max-width: 680px) { .compare-grid { grid-template-columns: 1fr; } }
+.compare-card {
+  background: var(--white); border: 1px solid var(--line); border-radius: 10px;
+  padding: 1.25rem 1.4rem;
+}
+.compare-card.win { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange); }
+.compare-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.compare-card-name { font-weight: 600; font-size: 14px; color: var(--ink); }
+.win-tag { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 500; color: var(--white); background: var(--orange); padding: 2px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+.metric-row { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.metric-row:last-child { border-bottom: none; }
+.metric-row .m-label { color: var(--slate); }
+.metric-row .m-val { font-family: 'JetBrains Mono', monospace; font-weight: 500; color: var(--ink); }
+
+.task-note {
+  font-size: 13.5px; color: var(--slate); line-height: 1.7;
+  background: var(--paper-dim); border-radius: 8px; padding: 14px 18px;
+  border-left: 3px solid var(--blue);
+}
+.task-note b { color: var(--ink); font-weight: 600; }
+
+/* table */
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 4px; }
+.data-table th {
+  font-family: 'JetBrains Mono', monospace; font-size: 10.5px; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--slate); text-align: left; padding: 8px 12px;
+  border-bottom: 1.5px solid var(--ink);
+}
+.data-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); color: var(--ink); }
+.data-table tr:last-child td { border-bottom: none; }
+.data-table .num { font-family: 'JetBrains Mono', monospace; text-align: right; }
+.data-table .highlight { color: var(--orange); font-weight: 600; }
+
+/* ===== COMPREHENSIVE TABLE SECTION ===== */
+.full-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.full-table-wrap table { min-width: 640px; }
+
+/* ===== CONCLUSION ===== */
+.takeaway-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 680px) { .takeaway-grid { grid-template-columns: 1fr; } }
+.takeaway-card {
+  background: var(--ink); border-radius: 10px; padding: 1.4rem 1.5rem;
+  border-top: 3px solid var(--orange);
+}
+.takeaway-card:nth-child(2) { border-top-color: var(--mint); }
+.takeaway-card:nth-child(3) { border-top-color: var(--blue); }
+.takeaway-label {
+  font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--slate-dark);
+  text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px;
+}
+.takeaway-text { font-size: 13.5px; color: var(--paper); line-height: 1.6; }
+.takeaway-text b { color: var(--orange); }
+.takeaway-card:nth-child(2) .takeaway-text b { color: var(--mint); }
+.takeaway-card:nth-child(3) .takeaway-text b { color: var(--blue); }
+
+/* ===== EDITABLE NOTE STRIP ===== */
+.editable-hint {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--slate-dark);
+  text-align: center; padding: 20px; background: var(--paper-dim);
+  border-radius: 8px; margin-top: 8px;
+}
+
+footer {
+  text-align: center; font-size: 12px; color: var(--slate-dark);
+  padding: 36px 2rem; background: var(--ink);
+  font-family: 'JetBrains Mono', monospace;
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-mark">
+    <div class="nav-kernel"><span></span><span></span><span></span></div>
+  </div>
+  <ul class="nav-links">
+    <li><a href="#overview">Ringkasan</a></li>
+    <li><a href="#detection">Deteksi</a></li>
+    <li><a href="#segmentation">Segmentasi</a></li>
+    <li><a href="#reconstruction">Rekonstruksi</a></li>
+    <li><a href="#comparison">Perbandingan</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="kernel-field"></div>
+  <div class="hero-inner">
+    <p class="hero-eyebrow">Computer Vision · Arsitektur Konvolusional</p>
+    <h1>Deteksi, segmentasi & rekonstruksi <span class="accent">dalam empat eksperimen CNN</span></h1>
+    <p class="hero-sub">Studi komparatif arsitektur convolutional neural network pada permasalahan visual nyata — mulai dari menemukan objek dalam gambar hingga merekonstruksi wajah dari noise.</p>
+
+    <div class="pipeline">
+      <div class="pipe-node"><span class="label">Input</span></div>
+      <span class="pipe-arrow">→</span>
+      <div class="pipe-node"><span class="label">Conv layer</span></div>
+      <span class="pipe-arrow">→</span>
+      <div class="pipe-node"><span class="label">Feature map</span></div>
+      <span class="pipe-arrow">→</span>
+      <div class="pipe-node"><span class="label">Pooling</span></div>
+      <span class="pipe-arrow">→</span>
+      <div class="pipe-node"><span class="label">Output</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="stat-band">
+  <div class="stat-row">
+    <div class="stat"><div class="stat-num">3</div><div class="stat-label">Dataset digunakan</div></div>
+    <div class="stat"><div class="stat-num">6</div><div class="stat-label">Model dibandingkan</div></div>
+    <div class="stat"><div class="stat-num">0.70</div><div class="stat-label">mAP@0.5 terbaik</div></div>
+    <div class="stat"><div class="stat-num">0.72</div><div class="stat-label">SSIM terbaik</div></div>
+  </div>
+</div>
+
+<main>
+
+  <!-- OVERVIEW -->
+  <section id="overview">
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2 class="sec-title">Ringkasan</h2>
+    </div>
+    <div class="overview-grid">
+      <div class="overview-text">
+        <p>Convolutional Neural Network (CNN) mempelajari fitur visual secara hierarkis melalui operasi konvolusi, aktivasi, dan pooling yang berulang — dimulai dari tepi dan tekstur sederhana, lalu membentuk pola yang lebih kompleks seperti bentuk dan objek. Struktur ini membuat CNN sangat efektif untuk data berbentuk grid seperti gambar, di mana hubungan spasial antar piksel membawa makna penting.</p>
+        <p>Studi ini mengeksplorasi tiga task computer vision yang berbeda menggunakan arsitektur berbasis CNN: <strong>object detection</strong> (menemukan dan mengklasifikasikan objek dalam suatu scene), <strong>semantic segmentation</strong> (klasifikasi tingkat piksel pada elemen scene), dan <strong>image reconstruction</strong> (denoising dan pemodelan generatif melalui autoencoder). Setiap task dievaluasi menggunakan dua arsitektur yang saling berkompetisi untuk mengungkap trade-off nyata antara kecepatan, akurasi, dan kualitas representasi.</p>
+        <p>Tahap integrasi akhir menggabungkan deteksi, segmentasi, dan rekonstruksi ke dalam satu pipeline, dengan studi ablasi dan visualisasi Grad-CAM digunakan untuk menginterpretasikan keputusan model.</p>
+      </div>
+      <div class="concept-card">
+        <div class="concept-card-title">Komponen inti CNN</div>
+        <div class="concept-item"><span class="concept-dot"></span><span class="concept-item-text"><b>Lapisan konvolusi</b> — mengekstrak fitur lokal menggunakan filter yang dipelajari</span></div>
+        <div class="concept-item"><span class="concept-dot"></span><span class="concept-item-text"><b>Fungsi aktivasi (ReLU)</b> — menambahkan non-linearitas</span></div>
+        <div class="concept-item"><span class="concept-dot"></span><span class="concept-item-text"><b>Lapisan pooling</b> — mengurangi dimensi spasial, mempertahankan sinyal penting</span></div>
+        <div class="concept-item"><span class="concept-dot"></span><span class="concept-item-text"><b>Weight sharing</b> — menjaga jumlah parameter tetap terkendali</span></div>
+        <div class="concept-item"><span class="concept-dot"></span><span class="concept-item-text"><b>Skip connections</b> — mempertahankan detail spasial di seluruh kedalaman jaringan</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DETECTION -->
+  <section id="detection">
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2 class="sec-title">Object Detection</h2>
+    </div>
+    <p class="sec-desc">Detektor single-stage (YOLOv8n) dibandingkan dengan detektor two-stage (Faster R-CNN) pada gambar natural yang mencakup 20 kelas objek.</p>
+
+    <div class="task-block">
+      <div class="task-head">
+        <span class="task-chip chip-orange">Single-stage vs. Two-stage</span>
+        <span class="task-dataset">dataset: PASCAL VOC 2007 · 9.963 gambar</span>
+      </div>
+
+      <div class="compare-grid">
+        <div class="compare-card win">
+          <div class="compare-card-head">
+            <span class="compare-card-name">YOLOv8n</span>
+            <span class="win-tag">Lebih cepat</span>
+          </div>
+          <div class="metric-row"><span class="m-label">mAP@0.5</span><span class="m-val">0.7006</span></div>
+          <div class="metric-row"><span class="m-label">Waktu inferensi</span><span class="m-val">20.4 ms</span></div>
+          <div class="metric-row"><span class="m-label">Parameter</span><span class="m-val">3.0M</span></div>
+          <div class="metric-row"><span class="m-label">FPS</span><span class="m-val">49.0</span></div>
+        </div>
+        <div class="compare-card">
+          <div class="compare-card-head">
+            <span class="compare-card-name">Faster R-CNN</span>
+          </div>
+          <div class="metric-row"><span class="m-label">mAP@0.5</span><span class="m-val">0.1950</span></div>
+          <div class="metric-row"><span class="m-label">Waktu inferensi</span><span class="m-val">91.0 ms</span></div>
+          <div class="metric-row"><span class="m-label">Parameter</span><span class="m-val">41.4M</span></div>
+          <div class="metric-row"><span class="m-label">FPS</span><span class="m-val">11.0</span></div>
+        </div>
+      </div>
+
+      <div class="task-note">
+        <b>Transfer learning paling berpengaruh.</b> Strategi freezing memberikan efek lebih besar dibanding pemilihan arsitektur semata — backbone yang tidak dibekukan dan dipretrain dengan COCO mencapai mAP@0.5 sebesar 0.654, sementara backbone yang dibekukan penuh dengan inisialisasi acak hanya mencapai 0.188. Desain single forward-pass YOLOv8n memberikan keunggulan kecepatan 4.5× lipat, menjadikannya pilihan yang lebih sesuai untuk kebutuhan real-time meskipun Faster R-CNN secara teori menghasilkan region proposal yang lebih presisi.
+      </div>
+    </div>
+  </section>
+
+  <!-- SEGMENTATION -->
+  <section id="segmentation">
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2 class="sec-title">Semantic Segmentation</h2>
+    </div>
+    <p class="sec-desc">Klasifikasi tingkat piksel dievaluasi pada scene berkendara di area urban, membandingkan fully convolutional network dengan encoder-decoder yang memiliki skip connection.</p>
+
+    <div class="task-block">
+      <div class="task-head">
+        <span class="task-chip chip-mint">FCN-8s vs. U-Net</span>
+        <span class="task-dataset">dataset: CamVid · 701 frame berlabel</span>
+      </div>
+
+      <div class="full-table-wrap" style="margin-bottom: 18px;">
+        <table class="data-table">
+          <thead><tr><th>Metrik</th><th class="num">FCN-8s</th><th class="num">U-Net</th></tr></thead>
+          <tbody>
+            <tr><td>Pixel accuracy</td><td class="num">0.8413</td><td class="num highlight">0.8579</td></tr>
+            <tr><td>Mean IoU</td><td class="num">0.5035</td><td class="num highlight">0.5131</td></tr>
+            <tr><td>Mean F1-score</td><td class="num">0.6076</td><td class="num highlight">0.6158</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="task-note">
+        <b>Skip connection menjaga detail batas objek.</b> Skip connection pada encoder-decoder U-Net memberikan keunggulan konsisten di ketiga metrik, terutama untuk struktur halus seperti tiang dan pejalan kaki. Kedua model kesulitan pada kelas pavement, dengan skor IoU mendekati nol — menunjukkan ketidakseimbangan kelas yang parah pada dataset, bukan kegagalan arsitektur.
+      </div>
+
+      <div class="task-note" style="margin-top: 14px; border-left-color: var(--mint);">
+        <b>Penerapan — analisis keselamatan scene berkendara.</b> Hasil prediksi U-Net yang diproses melalui layer safety scoring (area dapat dilalui vs. rintangan vs. pejalan kaki) mengklasifikasikan 86% frame validasi sebagai "hati-hati", 12% sebagai "aman", dan 2% sebagai "bahaya" — menunjukkan bagaimana output segmentasi dapat langsung menjadi input bagi sistem keputusan tingkat lebih tinggi.
+      </div>
+    </div>
+  </section>
+
+  <!-- RECONSTRUCTION -->
+  <section id="reconstruction">
+    <div class="sec-head">
+      <span class="sec-num">04</span>
+      <h2 class="sec-title">Image Reconstruction</h2>
+    </div>
+    <p class="sec-desc">Kemampuan denoising dan generatif dibandingkan antara denoising autoencoder deterministik dengan variational autoencoder probabilistik pada gambar wajah.</p>
+
+    <div class="task-block">
+      <div class="task-head">
+        <span class="task-chip chip-blue">DAE vs. VAE</span>
+        <span class="task-dataset">dataset: CelebA faces · crop 64×64</span>
+      </div>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="compare-card-head"><span class="compare-card-name">Denoising Autoencoder</span></div>
+          <div class="metric-row"><span class="m-label">MSE</span><span class="m-val">0.00690</span></div>
+          <div class="metric-row"><span class="m-label">PSNR</span><span class="m-val">21.61 dB</span></div>
+          <div class="metric-row"><span class="m-label">SSIM</span><span class="m-val">0.7043</span></div>
+        </div>
+        <div class="compare-card win">
+          <div class="compare-card-head"><span class="compare-card-name">Variational Autoencoder</span><span class="win-tag">Lebih tajam</span></div>
+          <div class="metric-row"><span class="m-label">MSE</span><span class="m-val">0.00585</span></div>
+          <div class="metric-row"><span class="m-label">PSNR</span><span class="m-val">22.33 dB</span></div>
+          <div class="metric-row"><span class="m-label">SSIM</span><span class="m-val">0.7234</span></div>
+        </div>
+      </div>
+
+      <div class="task-note">
+        <b>Tugas berbeda, pemenang berbeda.</b> VAE sedikit mengungguli DAE dalam fidelitas rekonstruksi dan secara unik mendukung generasi gambar baru serta interpolasi latent space antar wajah. DAE tetap lebih stabil di bawah korupsi yang lebih berat (salt-and-pepper, speckle noise), menjadikannya pilihan lebih aman untuk denoising murni. Studi ablasi β-VAE menemukan β = 0,1 memberikan keseimbangan terbaik — nilai β yang lebih tinggi membuat regularisasi latent space terlalu kuat dan menurunkan kualitas output secara signifikan.
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPARISON -->
+  <section id="comparison">
+    <div class="sec-head">
+      <span class="sec-num">05</span>
+      <h2 class="sec-title">Perbandingan antar task</h2>
+    </div>
+    <p class="sec-desc">Keenam model dibandingkan berdampingan, mencakup tiga task dan tiga dataset berbeda.</p>
+
+    <div class="full-table-wrap" style="margin-bottom: 36px;">
+      <table class="data-table">
+        <thead>
+          <tr><th>Model</th><th>Task</th><th>Arsitektur</th><th class="num">Skor</th><th class="num">Parameter (M)</th><th class="num">Inferensi</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>YOLOv8n</td><td>Detection</td><td>Single-stage</td><td class="num highlight">0.7006 mAP</td><td class="num">3.0</td><td class="num">20.4 ms</td></tr>
+          <tr><td>Faster R-CNN</td><td>Detection</td><td>Two-stage</td><td class="num">0.1950 mAP</td><td class="num">41.4</td><td class="num">91.0 ms</td></tr>
+          <tr><td>FCN-8s</td><td>Segmentation</td><td>VGG + skip</td><td class="num">0.5035 mIoU</td><td class="num">33.7</td><td class="num">20.0 ms</td></tr>
+          <tr><td>U-Net</td><td>Segmentation</td><td>Encoder–decoder</td><td class="num highlight">0.5131 mIoU</td><td class="num">13.4</td><td class="num">15.0 ms</td></tr>
+          <tr><td>DAE</td><td>Reconstruction</td><td>Conv encoder–decoder</td><td class="num">0.7043 SSIM</td><td class="num">5.3</td><td class="num">5.0 ms</td></tr>
+          <tr><td>VAE</td><td>Reconstruction</td><td>Probabilistic enc–dec</td><td class="num highlight">0.7234 SSIM</td><td class="num">7.4</td><td class="num">6.0 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="takeaway-grid">
+      <div class="takeaway-card">
+        <div class="takeaway-label">Kecepatan vs. akurasi</div>
+        <div class="takeaway-text">Model ringan (<b>YOLOv8n</b>, U-Net) secara konsisten mengorbankan sedikit akurasi untuk mendapat keuntungan besar dalam kecepatan inferensi dan efisiensi parameter.</div>
+      </div>
+      <div class="takeaway-card">
+        <div class="takeaway-label">Detail arsitektur</div>
+        <div class="takeaway-text"><b>Skip connection</b> menjadi pilihan desain paling berpengaruh di kedua task segmentasi dan rekonstruksi.</div>
+      </div>
+      <div class="takeaway-card">
+        <div class="takeaway-label">Pretraining</div>
+        <div class="takeaway-text">Transfer learning dari bobot <b>COCO/ImageNet</b> mengungguli inisialisasi acak dengan selisih besar di setiap skenario deteksi yang diuji.</div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>arsitektur-vision · studi-komparatif-cnn · 2025</footer>
+
+</body>
+</html>
